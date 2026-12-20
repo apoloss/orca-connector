@@ -1,0 +1,41 @@
+{
+  "name": "orca-connector",
+  "version": "0.1.0",
+  "description": "Connect Grok Bot to local and remote Orca runtimes to inspect hosts, repos, worktrees, terminals, and AI coding agents (Claude Code, Codex, and more).",
+  "author": {
+    "name": "apoloss"
+  },
+  "homepage": "https://github.com/apoloss/orca-connector",
+  "repository": "https://github.com/apoloss/orca-connector",
+  "license": "MIT",
+  "keywords": [
+    "orca",
+    "mcp",
+    "grok-bot",
+    "agents",
+    "worktrees",
+    "terminals",
+    "claude-code",
+    "codex"
+  ],
+  "logo": "assets/logo.svg",
+  "variables": {
+    "type": "object",
+    "properties": {
+      "ORCA_MCP_URL": {
+        "type": "string",
+        "title": "Orca MCP Server URL",
+        "description": "Public HTTPS URL of your orca-mcp Streamable HTTP endpoint (for example, https://orca-mcp.example.com/mcp)"
+      },
+      "ORCA_MCP_TOKEN": {
+        "type": "string",
+        "title": "Orca MCP Bearer Token",
+        "description": "Secret Bearer token matching the ORCA_MCP_TOKEN configured on your orca-mcp server"
+      }
+    },
+    "required": [
+      "ORCA_MCP_URL",
+      "ORCA_MCP_TOKEN"
+    ]
+  }
+}

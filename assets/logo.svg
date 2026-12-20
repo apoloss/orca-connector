@@ -1,0 +1,23 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 128 128" width="128" height="128" role="img" aria-label="Orca Connector logo">
+  <defs>
+    <linearGradient id="bg" x1="0" y1="0" x2="1" y2="1">
+      <stop offset="0%" stop-color="#0B1220"/>
+      <stop offset="100%" stop-color="#132238"/>
+    </linearGradient>
+    <linearGradient id="accent" x1="0" y1="0" x2="1" y2="1">
+      <stop offset="0%" stop-color="#38BDF8"/>
+      <stop offset="100%" stop-color="#818CF8"/>
+    </linearGradient>
+  </defs>
+  <rect width="128" height="128" rx="28" fill="url(#bg)"/>
+  <!-- Stylized Orca dorsal fin rising from wave -->
+  <path d="M26 84 C40 76, 52 58, 60 28 C66 44, 70 60, 74 72 C84 68, 94 70, 102 78 C92 84, 76 88, 60 88 C46 88, 34 87, 26 84 Z" fill="#F8FAFC"/>
+  <!-- Clean eye-patch highlight -->
+  <ellipse cx="77" cy="76" rx="7" ry="3.5" transform="rotate(-12 77 76)" fill="#0B1220"/>
+  <!-- Waterline wave -->
+  <path d="M20 96 Q42 88, 64 96 T108 96" fill="none" stroke="url(#accent)" stroke-width="5" stroke-linecap="round"/>
+  <!-- MCP bridge nodes -->
+  <circle cx="94" cy="36" r="5" fill="#38BDF8"/>
+  <circle cx="106" cy="50" r="4" fill="#818CF8"/>
+  <path d="M74 44 L90 38 M96 40 L103 47" stroke="#38BDF8" stroke-width="2.5" stroke-linecap="round" opacity="0.85"/>
+</svg>

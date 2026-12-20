@@ -1,0 +1,10 @@
+{
+  "mcpServers": {
+    "orca": {
+      "url": "${ORCA_MCP_URL}",
+      "headers": {
+        "Authorization": "Bearer ${ORCA_MCP_TOKEN}"
+      }
+    }
+  }
+}
