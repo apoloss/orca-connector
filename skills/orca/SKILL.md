@@ -39,4 +39,6 @@ Always ask the user for explicit confirmation before executing any destructive, 
 - Interrupting a busy chat agent mid-turn with `now: true`.
 - Creating a new worktree (`orca_create_worktree`), especially when launching an AI agent with a prompt or running repo setup hooks (`setup: "run"`).
 
+If a tool call returns `"error": "read_only"`, or `orca_create_worktree` and `orca_send_to_agent` are not available, the server was started in read-only mode. Tell the user that this must be changed on the machine running `orca-mcp` (restart it without `--read-only`); do not try to work around it.
+
 When reporting results back to the user, include the exact `environment`, worktree path/branch, and terminal handle or `session_id` so follow-up commands stay unambiguous.

@@ -43,6 +43,11 @@ pub enum CliError {
     #[error("Invalid parameters: {0}")]
     InvalidInput(String),
 
+    #[error(
+        "Tool `{tool}` is disabled because orca-mcp is running in read-only mode (--read-only / ORCA_READ_ONLY)."
+    )]
+    ReadOnly { tool: String },
+
     #[error("Failed to spawn Orca CLI binary '{binary}': {source}")]
     SpawnFailed {
         binary: String,
@@ -94,6 +99,12 @@ impl CliError {
                 "ok": false,
                 "error": "invalid_input",
                 "message": msg,
+            }),
+            CliError::ReadOnly { tool } => json!({
+                "ok": false,
+                "error": "read_only",
+                "tool": tool,
+                "message": self.to_string(),
             }),
             CliError::SpawnFailed { binary, .. } => json!({
                 "ok": false,
@@ -616,6 +627,7 @@ pub fn build_agent_read_args(
 pub struct OrcaCli {
     binary: String,
     default_timeout: Duration,
+    read_only: bool,
 }
 
 impl OrcaCli {
@@ -623,7 +635,18 @@ impl OrcaCli {
         Self {
             binary,
             default_timeout,
+            read_only: false,
         }
+    }
+
+    /// Enables or disables read-only mode, in which tools that change Orca state are refused.
+    pub fn with_read_only(mut self, read_only: bool) -> Self {
+        self.read_only = read_only;
+        self
+    }
+
+    pub fn is_read_only(&self) -> bool {
+        self.read_only
     }
 
     pub fn from_env(default_timeout: Duration) -> Self {

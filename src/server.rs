@@ -104,6 +104,9 @@ pub struct ReadAgentParams {
     pub environment: Option<String>,
 }
 
+/// Tools that change Orca state. They are hidden and refused in read-only mode.
+pub const WRITE_TOOLS: [&str; 2] = ["orca_create_worktree", "orca_send_to_agent"];
+
 /// MCP server exposing Orca CLI operations as structured tools.
 #[derive(Clone)]
 pub struct OrcaMcpServer {
@@ -129,10 +132,19 @@ fn format_cli_result(result: Result<Value, CliError>) -> Result<CallToolResult, 
 #[tool_router]
 impl OrcaMcpServer {
     pub fn new(cli: OrcaCli) -> Self {
-        Self {
-            cli,
-            tool_router: Self::tool_router(),
+        let mut tool_router = Self::tool_router();
+        if cli.is_read_only() {
+            for name in WRITE_TOOLS {
+                tool_router.remove_route(name);
+            }
         }
+        Self { cli, tool_router }
+    }
+
+    fn read_only_error(tool: &str) -> Result<CallToolResult, McpError> {
+        format_cli_result(Err(CliError::ReadOnly {
+            tool: tool.to_string(),
+        }))
     }
 
     pub fn tool_names(&self) -> Vec<String> {
@@ -238,6 +250,9 @@ impl OrcaMcpServer {
         &self,
         Parameters(params): Parameters<CreateWorktreeParams>,
     ) -> Result<CallToolResult, McpError> {
+        if self.cli.is_read_only() {
+            return Self::read_only_error("orca_create_worktree");
+        }
         let args = match build_worktree_create_args(&params) {
             Ok(args) => args,
             Err(err) => return format_cli_result(Err(err)),
@@ -317,6 +332,9 @@ impl OrcaMcpServer {
         &self,
         Parameters(params): Parameters<SendToAgentParams>,
     ) -> Result<CallToolResult, McpError> {
+        if self.cli.is_read_only() {
+            return Self::read_only_error("orca_send_to_agent");
+        }
         let args = match build_send_to_agent_args(&params) {
             Ok(args) => args,
             Err(err) => return format_cli_result(Err(err)),
@@ -414,5 +432,33 @@ mod tests {
                 "orca_status",
             ]
         );
+    }
+
+    fn read_only_server() -> OrcaMcpServer {
+        let cli = OrcaCli::new("orca-missing-binary".to_string(), Duration::from_secs(5));
+        OrcaMcpServer::new(cli.with_read_only(true))
+    }
+
+    #[test]
+    fn read_only_mode_hides_write_tools() {
+        let names = read_only_server().tool_names();
+        assert_eq!(names.len(), 8);
+        for tool in WRITE_TOOLS {
+            assert!(!names.iter().any(|name| name == tool));
+        }
+    }
+
+    #[tokio::test]
+    async fn read_only_mode_refuses_write_calls_without_running_the_cli() {
+        let params: SendToAgentParams =
+            serde_json::from_value(serde_json::json!({"terminal": "term_1", "text": "ls"}))
+                .unwrap();
+        let result = read_only_server()
+            .orca_send_to_agent(Parameters(params))
+            .await
+            .unwrap();
+        let rendered = serde_json::to_string(&result).unwrap();
+        assert!(rendered.contains("read_only"));
+        assert!(!rendered.contains("cli_not_found"));
     }
 }
