@@ -1,73 +1,62 @@
-# orca-connector (`orca-mcp`)
+<div align="center">
+  <img src="assets/logo.svg" width="88" alt="Orca Connector">
+  <h1>Orca Connector</h1>
+  <p>Inspect worktrees, follow coding agents, and send instructions to Orca from your MCP client.</p>
 
-Open-source **Model Context Protocol (MCP)** server in Rust and **Grok Build plugin** that connects **Grok Bot** to local and remote [Orca (`stablyai/orca`)](https://orca.dev) runtimes.
+[![CI](https://github.com/apoloss/orca-connector/actions/workflows/ci.yml/badge.svg)](https://github.com/apoloss/orca-connector/actions/workflows/ci.yml)
+[![Release](https://img.shields.io/github/v/release/apoloss/orca-connector)](https://github.com/apoloss/orca-connector/releases/latest)
+[![Rust 1.88+](https://img.shields.io/badge/Rust-1.88%2B-b7410e)](Cargo.toml)
+[![MIT license](https://img.shields.io/badge/license-MIT-blue)](LICENSE)
 
-Inspect hosts, repositories, Git worktrees, live terminals, and running AI coding agents (Claude Code, Codex, and more), create worktrees, read terminal/agent output, and send instructions directly from Grok Bot.
+[Quick start](#quick-start) · [Grok Bot](#connect-grok-bot) · [Tools](#tools) · [Configuration](#configuration) · [Troubleshooting](#troubleshooting)
 
-## Exposed MCP Tools
+</div>
 
-| Tool | Orca CLI Command | Description |
-| :--- | :--- | :--- |
-| `orca_status` | `orca status --json` | Check Orca app, runtime, and workspace graph readiness |
-| `orca_list_hosts` | `orca host list --json` | List local machine, SSH targets, and paired Remote Orca Servers |
-| `orca_list_repos` | `orca repo list --json` | List repositories registered in Orca |
-| `orca_list_worktrees` | `orca worktree list --json` | List Orca-managed Git worktrees (filterable by `repo` and `environment`) |
-| `orca_create_worktree` | `orca worktree create --json` | Create a new worktree, optionally launching an agent (`claude`, `codex`, etc.) |
-| `orca_list_terminals` | `orca terminal list --json` | List live terminal sessions (`term_*` handles, previews, worktrees) |
-| `orca_list_agents` | `orca agent list --json` | List chat and terminal agents with `orca_session_id:*` and states |
-| `orca_send_to_agent` | `orca terminal send` / `orca agent send` | Send input to a live terminal (`terminal`) or a chat agent (`session_id`) |
-| `orca_read_terminal` | `orca terminal read --json` | Read recent output or rendered screen (`screen: true`) from a terminal |
-| `orca_read_agent` | `orca agent read --json` | Read structured conversation transcript by `session_id` |
+`orca-mcp` is a Rust [Model Context Protocol](https://modelcontextprotocol.io/) server. It calls the [Orca](https://orca.dev) CLI on the machine where it runs and can reach remote environments already paired with Orca.
 
-All runtime tools accept an optional `environment` parameter (discovered via `orca_list_hosts`) to target paired Remote Orca Servers. `orca_create_worktree` also supports `host` when creating from a `project`.
+> **Try asking** Which worktrees have active agents? Check the latest output for each one and tell me which agents are waiting for input.
 
-## Security Model
+| Where is your client? | Connection | What you need |
+| --- | --- | --- |
+| On the same machine as Orca | [Local stdio](#local-stdio) | An MCP client that can launch a command |
+| Grok Bot or another remote client | [Streamable HTTP](#streamable-http) | An HTTPS endpoint and a bearer token |
 
-- **Fail-closed Bearer auth in HTTP mode**: `orca-mcp` refuses to start in Streamable HTTP mode unless `ORCA_MCP_TOKEN` is set to a non-empty value. Every request to `/mcp` is verified against `Authorization: Bearer <token>` using constant-time comparison (`subtle::ConstantTimeEq`).
-- **No shell interpolation**: Orca CLI commands are always invoked directly via `tokio::process::Command` with explicit argument slices (never `sh -c`) and strict execution timeouts (`kill_on_drop`).
-- **Optional read-only mode**: start with `--read-only` (or `ORCA_READ_ONLY=true`) to expose only the inspection tools. `orca_create_worktree` and `orca_send_to_agent` are removed from the tool list and refused by the server, so a connected client cannot type into terminals, message agents, or create worktrees.
-- **Host header allowlist**: `--allowed-hosts` restricts the accepted `Host` header (loopback is always allowed). It is off by default so tunnels work without configuration; set it to your tunnel hostname whenever the server is reachable from the internet.
-- **No secret logging**: Tokens, `Authorization` headers, and prompt contents are never logged.
+## Quick start
 
----
+### Check Orca
 
-## 1. Prerequisites
+Open Orca, enable **Settings → General → Orca CLI**, and check that the runtime responds.
 
-1. Install [Orca](https://orca.dev) and make sure it is running.
-2. Enable the Orca CLI inside the desktop app:
-   - Open **Orca** -> **Settings** -> **General** -> **Orca CLI** and activate it.
-3. Verify the CLI works from your terminal:
-   ```bash
-   # macOS / Windows
-   orca status --json
+| Platform | Command |
+| --- | --- |
+| macOS and Windows | `orca status --json` |
+| Linux | `orca-ide status --json` |
 
-   # Linux (Orca installs the binary as `orca-ide`)
-   orca-ide status --json
-   ```
-   `orca-mcp` automatically selects `orca-ide` on Linux and `orca` on macOS/Windows. You can override the executable path at any time with `ORCA_BIN=/path/to/orca`.
+### Install orca-mcp
 
----
+Download the archive for your platform from **[GitHub Releases](https://github.com/apoloss/orca-connector/releases/latest)**. Verify it against the release's `SHA256SUMS`, extract it, and place the executable on your `PATH`. Run `orca-mcp --version` to confirm the installation.
 
-## 2. Installation and Local Startup
-
-### Option A: Prebuilt Binary from GitHub Releases
-
-Download the tarball for your platform from [GitHub Releases](https://github.com/apoloss/orca-connector/releases) and verify its checksum:
+<details>
+<summary>macOS and Linux · download and verify with Bash</summary>
 
 ```bash
-VERSION="v0.1.2"
-# Targets: aarch64-apple-darwin | x86_64-apple-darwin | x86_64-unknown-linux-gnu
-TARGET="aarch64-apple-darwin"
+# Choose aarch64-apple-darwin, x86_64-apple-darwin or x86_64-unknown-linux-gnu.
+VERSION=v0.1.2
+TARGET=aarch64-apple-darwin
+NAME="orca-mcp-$VERSION-$TARGET"
+BASE="https://github.com/apoloss/orca-connector/releases/download/$VERSION"
 
-curl -fsSLO "https://github.com/apoloss/orca-connector/releases/download/${VERSION}/orca-mcp-${VERSION}-${TARGET}.tar.gz"
-curl -fsSLO "https://github.com/apoloss/orca-connector/releases/download/${VERSION}/SHA256SUMS"
-shasum -a 256 --check --ignore-missing SHA256SUMS
-
-tar -xzf "orca-mcp-${VERSION}-${TARGET}.tar.gz"
-sudo mv "orca-mcp-${VERSION}-${TARGET}/orca-mcp" /usr/local/bin/orca-mcp
+curl -fsSLO "$BASE/$NAME.tar.gz" &&
+curl -fsSLO "$BASE/SHA256SUMS" &&
+grep -F "  $NAME.tar.gz" SHA256SUMS | shasum -a 256 -c - &&
+tar -xzf "$NAME.tar.gz" &&
+sudo install -m 755 "$NAME/orca-mcp" /usr/local/bin/orca-mcp
 ```
 
-On Windows, releases from `v0.1.1` on also ship `orca-mcp-<version>-x86_64-pc-windows-msvc.zip`. Verify it against `SHA256SUMS` and put `orca-mcp.exe` on your `PATH` (PowerShell):
+</details>
+
+<details>
+<summary>Windows x64 · download and verify with PowerShell</summary>
 
 ```powershell
 $Version = "v0.1.2"
@@ -83,204 +72,162 @@ Expand-Archive "$Name.zip" -DestinationPath .
 # Then move "$Name\orca-mcp.exe" to a folder on your PATH
 ```
 
-### Option B: Cargo (from Git)
+</details>
+
+<details>
+<summary>Cargo or Homebrew</summary>
+
+With Rust 1.88 or later, run
 
 ```bash
 cargo install --locked --git https://github.com/apoloss/orca-connector
 ```
 
-### Option C: Homebrew
-
-The formula in [`Formula/orca-mcp.rb`](Formula/orca-mcp.rb) pins the `v0.1.2` release checksums (macOS and Linux):
+With Homebrew, run this from the repository root on macOS or Linux.
 
 ```bash
 brew install --formula ./Formula/orca-mcp.rb
 ```
 
-### Generate a Secret Token and Start the Server
+</details>
 
-Generate a 256-bit Bearer token:
+### Local stdio
 
-```bash
-export ORCA_MCP_TOKEN="$(openssl rand -hex 32)"
-echo "$ORCA_MCP_TOKEN"
+Add this entry to your client's MCP configuration. The client starts the server when it connects. No token or listening port is required.
+
+```json
+{
+  "mcpServers": {
+    "orca": {
+      "command": "orca-mcp",
+      "args": ["--stdio", "--read-only"]
+    }
+  }
+}
 ```
 
-Start the **Streamable HTTP** server (default bind: `127.0.0.1:8787`):
-
-```bash
-orca-mcp
-# Optional flags / env vars:
-#   --host 127.0.0.1 (HOST)
-#   --port 8787      (PORT)
-#   --timeout-secs 30 (ORCA_TIMEOUT_SECS)
-#   --allowed-hosts orca-mcp.yourdomain.com (ORCA_ALLOWED_HOSTS)
-#   --read-only      (ORCA_READ_ONLY=true)   inspection tools only
-```
-
-Verify locally:
-
-```bash
-# Health check (unauthenticated)
-curl -fsS http://127.0.0.1:8787/health
-
-# Unauthorized check (must return 401)
-curl -i http://127.0.0.1:8787/mcp
-```
-
-For local MCP clients or MCP Inspector, you can also run over **stdio**:
-
-```bash
-orca-mcp --stdio
-```
-
-### Expose Securely Over HTTPS (Required for Remote Grok Bot)
-
-Keep `orca-mcp` bound to `127.0.0.1:8787` and terminate TLS with a secure tunnel:
-
-#### Option 1: Cloudflare Tunnel (`cloudflared`)
-
-Quick ephemeral HTTPS URL for testing:
-
-```bash
-cloudflared tunnel --url http://127.0.0.1:8787
-```
-
-For a stable custom hostname (recommended for daily use and teams), create a named tunnel in Cloudflare Zero Trust pointing `https://orca-mcp.yourdomain.com` to `http://127.0.0.1:8787`:
-
-```bash
-cloudflared tunnel login
-cloudflared tunnel create orca-mcp
-cloudflared tunnel route dns orca-mcp orca-mcp.yourdomain.com
-cloudflared tunnel run --url http://127.0.0.1:8787 orca-mcp
-```
-
-#### Option 2: Tailscale Funnel
-
-```bash
-tailscale funnel 8787
-```
-
-When the server is reachable through a tunnel, restrict the `Host` header to the tunnel hostname, and add `--read-only` unless you need to send input to agents remotely:
-
-```bash
-orca-mcp --allowed-hosts orca-mcp.yourdomain.com --read-only
-```
-
-Your public MCP endpoint will be:
-
-```text
-https://<your-tunnel-domain>/mcp
-```
-
----
-
-## 3. Immediate Personal Use in Grok Bot (Without Publishing)
-
-You can connect your running `orca-mcp` server to Grok Bot right away without publishing a plugin:
-
-1. Open the **Grok Bot Desktop App**.
-2. Go to **Connect apps** -> **Add a custom connector**.
-3. Select **Remote HTTPS**.
-4. Enter your public MCP endpoint URL:
-   - URL: `https://<your-tunnel-domain>/mcp`
-5. Add the authentication header:
-   - Header name: `Authorization`
-   - Header value: `Bearer <your-ORCA_MCP_TOKEN>`
-6. Save and test by asking Grok Bot: `"Check my Orca status and list my active worktrees."`
-
----
-
-## 4. Private Team Distribution (Team Marketplace)
-
-To distribute this connector privately to your organization with managed credentials:
-
-1. Open the **Grok Dashboard**.
-2. Navigate to **Plugins (Team)** -> **Create** -> **Custom MCP**.
-3. Select **Team marketplace** (do **not** choose `Team mcp.json`, which bypasses managed team plugin distribution).
-4. Configure authentication with your team's endpoint URL (`ORCA_MCP_URL`) and Bearer token (`ORCA_MCP_TOKEN`) — or import this repository directly so teammates configure their own `ORCA_MCP_URL` and `ORCA_MCP_TOKEN` variables under **Plugins -> Configure**.
-5. Under **Team distribution**, toggle **On by default** so every team member receives the connector automatically.
-
----
-
-## 5. Public Publication on the Grok Build Marketplace
-
-This repository is pre-packaged as a valid Grok Build plugin at the repository root:
-
-```text
-orca-connector/
-├── .cursor-plugin/
-│   └── plugin.json        # Plugin manifest + typed variables schema
-├── assets/
-│   └── logo.svg           # Relative-path vector logo
-├── mcp.json               # Remote MCP config referencing ${ORCA_MCP_URL} & ${ORCA_MCP_TOKEN}
-├── skills/
-│   └── orca/
-│       └── SKILL.md       # Agent skill with YAML frontmatter and safety rules
-├── Formula/
-│   └── orca-mcp.rb        # Homebrew formula template
-├── .github/workflows/
-│   ├── ci.yml             # fmt, clippy, unit & integration tests
-│   └── release.yml        # Cross-platform release archives + SHA256SUMS on v* tags
-├── src/                   # Rust MCP server (rmcp + axum + tokio)
-├── tests/                 # Integration & manifest validation tests
-├── Cargo.toml
-├── Cargo.lock
-├── LICENSE
-└── README.md
-```
-
-### Pre-Submission Checklist
-
-Before submitting to the Marketplace:
-
-- [x] Push this repository publicly to GitHub (`https://github.com/apoloss/orca-connector`).
-- [x] Tag and push `v0.1.0` (`git tag v0.1.0 && git push origin v0.1.0`) so GitHub Actions builds and publishes release binaries and `SHA256SUMS`.
-- [x] Update `sha256` values in `Formula/orca-mcp.rb` from the release `SHA256SUMS`.
-- [x] Verify `.cursor-plugin/plugin.json` is valid JSON with unique lowercase kebab-case `name` (`"orca-connector"`).
-- [x] Verify `assets/logo.svg` is committed and referenced by relative path (`"assets/logo.svg"`, no `..` or absolute paths).
-- [x] Verify every `${VAR}` placeholder in `mcp.json` (`ORCA_MCP_URL`, `ORCA_MCP_TOKEN`) is declared under `variables.properties` in `.cursor-plugin/plugin.json`, with no hardcoded secrets.
-- [x] Verify `skills/orca/SKILL.md` has valid YAML frontmatter (`name` and `description`).
-- [ ] Verify all checks pass end-to-end: `cargo fmt --check`, `cargo clippy --all-targets -- -D warnings`, `cargo test`, and live `/health` + `/mcp` smoke tests.
-
-### Quick Test for Reviewers
-
-No tunnel or Grok account is needed to exercise the server. With Orca running and its CLI enabled (see [Prerequisites](#1-prerequisites)):
-
-```bash
-export ORCA_MCP_TOKEN="$(openssl rand -hex 32)"
-orca-mcp --read-only &
-
-# 1. Health check, unauthenticated: {"status":"ok",...}
-curl -fsS http://127.0.0.1:8787/health
-
-# 2. No token: must print 401
-curl -s -o /dev/null -w '%{http_code}\n' http://127.0.0.1:8787/mcp
-
-# 3. Authenticated MCP initialize: returns the server info and an mcp-session-id header
-curl -i http://127.0.0.1:8787/mcp \
-  -H "Authorization: Bearer $ORCA_MCP_TOKEN" \
-  -H "Content-Type: application/json" \
-  -H "Accept: application/json, text/event-stream" \
-  -d '{"jsonrpc":"2.0","id":1,"method":"initialize","params":{"protocolVersion":"2025-03-26","capabilities":{},"clientInfo":{"name":"curl","version":"0.1.0"}}}'
-```
-
-For an interactive session, point [MCP Inspector](https://github.com/modelcontextprotocol/inspector) at the stdio transport and call `orca_status`:
+Reconnect the client and ask it to run `orca_status`, then `orca_list_worktrees`. You should see **eight tools** in read-only mode. To test without configuring a client, run [MCP Inspector](https://github.com/modelcontextprotocol/inspector) with Node.js installed.
 
 ```bash
 npx @modelcontextprotocol/inspector orca-mcp --stdio --read-only
 ```
 
-Drop `--read-only` to also test `orca_create_worktree` and `orca_send_to_agent`. To test inside Grok Bot, follow [section 3](#3-immediate-personal-use-in-grok-bot-without-publishing).
+> [!WARNING]
+> Write access is enabled by default. Removing `--read-only` lets clients create worktrees and send input to live terminals or agents. Terminal input can execute commands. Even in read-only mode, transcripts and terminal output may contain secrets.
 
-### Submit to the Marketplace
+## Streamable HTTP
 
-1. Open the Grok Build Marketplace publish page (`https://cursor.com/marketplace/publish`).
-2. Submit your public repository URL: `https://github.com/apoloss/orca-connector`.
+Generate a token and keep it in a secret manager. Configure the same value in the server environment and the client's authentication settings.
 
----
+**Bash**
+
+```bash
+export ORCA_MCP_TOKEN="$(openssl rand -hex 32)"
+orca-mcp --read-only
+```
+
+**PowerShell**
+
+```powershell
+$bytes = New-Object byte[] 32
+[Security.Cryptography.RandomNumberGenerator]::Create().GetBytes($bytes)
+$env:ORCA_MCP_TOKEN = [Convert]::ToBase64String($bytes)
+orca-mcp --read-only
+```
+
+From another terminal, check both routes. Use `curl.exe` in Windows PowerShell.
+
+```bash
+curl -fsS http://127.0.0.1:8787/health     # Public health check
+curl -i http://127.0.0.1:8787/mcp          # Expected HTTP 401 without a token
+```
+
+### Connect Grok Bot
+
+Keep the server on loopback and forward HTTPS traffic to `http://127.0.0.1:8787`. For example, run one of these commands in a separate terminal.
+
+```bash
+cloudflared tunnel --url http://127.0.0.1:8787
+# Or use Tailscale Funnel
+tailscale funnel 8787
+```
+
+Once you know the public hostname, restart the server in the original shell with that hostname allowed.
+
+```bash
+orca-mcp --read-only --allowed-hosts orca.example.com
+```
+
+In Grok Bot, open **Connect apps → Add a custom connector → Remote HTTPS**. Replace the example hostname and token below, then save the connection.
+
+| Setting | Value |
+| --- | --- |
+| URL | `https://orca.example.com/mcp` |
+| Header | `Authorization` |
+| Value | `Bearer <your-token>` |
+
+Ask Grok Bot to check Orca's status and list the paired hosts.
+
+<details>
+<summary>Grok Build plugin and team distribution</summary>
+
+The [plugin manifest](.cursor-plugin/plugin.json) declares two variables used by [mcp.json](mcp.json). Set `ORCA_MCP_URL` to the full HTTPS URL including `/mcp` and `ORCA_MCP_TOKEN` to the raw secret. The plugin adds the `Bearer` prefix.
+
+For private distribution, choose **Plugins (Team) → Create → Custom MCP → Team marketplace** in the Grok Dashboard. Configure shared credentials only if everyone should have access to the same Orca runtime. For individual runtimes, import the repository and have each user configure their own variables.
+
+The repository includes the [agent skill](skills/orca/SKILL.md) and [logo](assets/logo.svg). Run the [development checks](#development) before submitting the repository to the [marketplace](https://cursor.com/marketplace/publish).
+
+</details>
+
+## Tools
+
+| Inspection tool | What it returns |
+| --- | --- |
+| `orca_status` | App, runtime, and workspace readiness |
+| `orca_list_hosts` | Local machine, SSH targets, and paired remote servers |
+| `orca_list_repos` | Repositories registered in Orca |
+| `orca_list_worktrees` | Worktrees, optionally filtered by `repo` |
+| `orca_list_agents` | Agent states and session IDs, filterable by `worktree` and `state` |
+| `orca_read_agent` | Conversation history for a `session_id` |
+| `orca_list_terminals` | Terminal handles, previews, and associated worktrees |
+| `orca_read_terminal` | Recent output for a `terminal`, or the rendered screen with `screen: true` |
+
+To inspect a remote runtime, call `orca_list_hosts` first and pass the selected `environment` to subsequent runtime calls.
+
+| Write tool | Action |
+| --- | --- |
+| `orca_create_worktree` | Create a named worktree from a repository or project. Optionally launch an agent such as Claude Code or Codex. |
+| `orca_send_to_agent` | Send input to a terminal by `terminal` or a chat agent by `session_id`. |
+
+For example, to investigate a failed build, use `orca_list_terminals` to find the terminal in the affected worktree. Pass its handle to `orca_read_terminal` with `screen: true`. Confirm the target before sending any input.
+
+## Configuration
+
+| Flag | Environment variable | Default |
+| --- | --- | --- |
+| `--stdio` | — | Streamable HTTP |
+| `--host` | `HOST` | `127.0.0.1` |
+| `--port` | `PORT` | `8787` |
+| `--timeout-secs` | `ORCA_TIMEOUT_SECS` | 30 seconds |
+| `--allowed-hosts` | `ORCA_ALLOWED_HOSTS` | No Host filtering |
+| `--read-only` | `ORCA_READ_ONLY` | `false` |
+| — | `ORCA_BIN` | `orca-ide` on Linux, `orca` elsewhere |
+| — | `ORCA_MCP_TOKEN` | Required for HTTP |
+
+The server refuses to start in HTTP mode with an empty token. Every request to `/mcp` requires bearer authentication. The optional Host allowlist accepts comma-separated hostnames and always permits loopback. Read-only mode hides both write tools and rejects direct calls to them.
+
+## Troubleshooting
+
+| Symptom | What to check |
+| --- | --- |
+| Client cannot launch the server | Use the absolute path to `orca-mcp` in the client's `command` field. |
+| Server starts but `orca_status` fails | Open Orca, verify the CLI command above, and set `ORCA_BIN` to the full CLI path if necessary. |
+| HTTP 401 | Check the token in the running server's environment. Include `Bearer` exactly once in the header. |
+| Only eight tools appear | Check both `--read-only` and `ORCA_READ_ONLY` before restarting the server. |
 
 ## Development
+
+Run the same checks locally from the repository root.
 
 ```bash
 cargo fmt --check
@@ -288,6 +235,8 @@ cargo clippy --all-targets -- -D warnings
 cargo test --all-targets
 ```
 
+See the [CI workflow](.github/workflows/ci.yml) and [release workflow](.github/workflows/release.yml) for build and packaging details.
+
 ## License
 
-MIT — see [LICENSE](LICENSE).
+Released under the [MIT License](LICENSE).
