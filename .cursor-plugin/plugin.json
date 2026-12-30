@@ -1,6 +1,6 @@
 {
   "name": "orca-connector",
-  "version": "0.1.0",
+  "version": "0.1.1",
   "description": "Connect Grok Bot to local and remote Orca runtimes to inspect hosts, repos, worktrees, terminals, and AI coding agents (Claude Code, Codex, and more).",
   "author": {
     "name": "apoloss"
