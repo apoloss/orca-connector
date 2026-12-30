@@ -319,6 +319,73 @@ exit 1
     assert_eq!(parsed_err["error"], "runtime_not_running");
 }
 
+async fn post_mcp(
+    app: &axum::Router,
+    token: &str,
+    session_id: Option<&str>,
+    payload: Value,
+) -> axum::response::Response {
+    let mut builder = Request::builder()
+        .method(Method::POST)
+        .uri("/mcp")
+        .header(header::HOST, "127.0.0.1:8787")
+        .header(header::AUTHORIZATION, format!("Bearer {token}"))
+        .header(header::CONTENT_TYPE, "application/json")
+        .header(header::ACCEPT, "application/json, text/event-stream");
+    if let Some(session_id) = session_id {
+        builder = builder.header("mcp-session-id", session_id);
+    }
+    let request = builder.body(Body::from(payload.to_string())).unwrap();
+    app.clone().oneshot(request).await.unwrap()
+}
+
+#[tokio::test]
+async fn read_only_mode_hides_write_tools_from_tools_list() {
+    let token = "read-only-test-token";
+    let cli = OrcaCli::new("orca-missing-binary".to_string(), Duration::from_secs(5));
+    let cli = cli.with_read_only(true);
+    let expected = Arc::new(BearerToken::parse(token).unwrap());
+    let app = build_router(cli, expected, Vec::new(), CancellationToken::new());
+
+    let init = json!({
+        "jsonrpc": "2.0",
+        "id": 1,
+        "method": "initialize",
+        "params": {
+            "protocolVersion": "2025-03-26",
+            "capabilities": {},
+            "clientInfo": { "name": "integration-test", "version": "0.1.0" }
+        }
+    });
+    let init_resp = post_mcp(&app, token, None, init).await;
+    assert_eq!(init_resp.status(), StatusCode::OK);
+    let session_id = init_resp
+        .headers()
+        .get("mcp-session-id")
+        .expect("mcp-session-id header")
+        .to_str()
+        .unwrap()
+        .to_string();
+
+    let initialized = json!({ "jsonrpc": "2.0", "method": "notifications/initialized" });
+    let notif_resp = post_mcp(&app, token, Some(&session_id), initialized).await;
+    assert!(notif_resp.status().is_success());
+
+    let list = json!({ "jsonrpc": "2.0", "id": 2, "method": "tools/list", "params": {} });
+    let list_resp = post_mcp(&app, token, Some(&session_id), list).await;
+    assert_eq!(list_resp.status(), StatusCode::OK);
+    let list_json = parse_mcp_json_response(&read_body_text(list_resp).await);
+    let tool_names: HashSet<String> = list_json["result"]["tools"]
+        .as_array()
+        .expect("tools array")
+        .iter()
+        .map(|t| t["name"].as_str().unwrap().to_string())
+        .collect();
+    assert_eq!(tool_names.len(), 8);
+    assert!(!tool_names.contains("orca_create_worktree"));
+    assert!(!tool_names.contains("orca_send_to_agent"));
+}
+
 #[test]
 fn plugin_manifests_and_skill_are_valid_and_consistent() {
     let manifest_dir = Path::new(env!("CARGO_MANIFEST_DIR"));

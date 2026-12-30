@@ -55,7 +55,7 @@ All runtime tools accept an optional `environment` parameter (discovered via `or
 Download the tarball for your platform from [GitHub Releases](https://github.com/apoloss/orca-connector/releases) and verify its checksum:
 
 ```bash
-VERSION="v0.1.1"
+VERSION="v0.1.2"
 # Targets: aarch64-apple-darwin | x86_64-apple-darwin | x86_64-unknown-linux-gnu
 TARGET="aarch64-apple-darwin"
 
@@ -70,7 +70,7 @@ sudo mv "orca-mcp-${VERSION}-${TARGET}/orca-mcp" /usr/local/bin/orca-mcp
 On Windows, releases from `v0.1.1` on also ship `orca-mcp-<version>-x86_64-pc-windows-msvc.zip`. Verify it against `SHA256SUMS` and put `orca-mcp.exe` on your `PATH` (PowerShell):
 
 ```powershell
-$Version = "v0.1.1"
+$Version = "v0.1.2"
 $Name = "orca-mcp-$Version-x86_64-pc-windows-msvc"
 $Base = "https://github.com/apoloss/orca-connector/releases/download/$Version"
 
