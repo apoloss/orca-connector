@@ -65,19 +65,33 @@ tar -xzf "orca-mcp-${VERSION}-${TARGET}.tar.gz"
 sudo mv "orca-mcp-${VERSION}-${TARGET}/orca-mcp" /usr/local/bin/orca-mcp
 ```
 
-### Option B: Cargo (`crates.io` or Git)
+On Windows, releases after `v0.1.0` also ship `orca-mcp-<version>-x86_64-pc-windows-msvc.zip`. Verify it against `SHA256SUMS` and put `orca-mcp.exe` on your `PATH` (PowerShell):
+
+```powershell
+$Version = "<version>"   # a release newer than v0.1.0
+$Name = "orca-mcp-$Version-x86_64-pc-windows-msvc"
+$Base = "https://github.com/apoloss/orca-connector/releases/download/$Version"
+
+Invoke-WebRequest "$Base/$Name.zip" -OutFile "$Name.zip"
+Invoke-WebRequest "$Base/SHA256SUMS" -OutFile SHA256SUMS
+(Get-FileHash "$Name.zip" -Algorithm SHA256).Hash.ToLower()   # must match the line below
+Select-String "$Name.zip" SHA256SUMS
+
+Expand-Archive "$Name.zip" -DestinationPath .
+# Then move "$Name\orca-mcp.exe" to a folder on your PATH
+```
+
+For `v0.1.0` on Windows, use Option B.
+
+### Option B: Cargo (from Git)
 
 ```bash
-# Directly from this repository
-cargo install --git https://github.com/apoloss/orca-connector
-
-# Or once published to crates.io
-cargo install orca-mcp
+cargo install --locked --git https://github.com/apoloss/orca-connector
 ```
 
 ### Option C: Homebrew
 
-After updating the release SHA-256 hashes in [`Formula/orca-mcp.rb`](Formula/orca-mcp.rb):
+The formula in [`Formula/orca-mcp.rb`](Formula/orca-mcp.rb) pins the `v0.1.0` release checksums (macOS and Linux):
 
 ```bash
 brew install --formula ./Formula/orca-mcp.rb
@@ -200,10 +214,11 @@ orca-connector/
 │   └── orca-mcp.rb        # Homebrew formula template
 ├── .github/workflows/
 │   ├── ci.yml             # fmt, clippy, unit & integration tests
-│   └── release.yml        # Cross-platform release tarballs + SHA256SUMS on v* tags
+│   └── release.yml        # Cross-platform release archives + SHA256SUMS on v* tags
 ├── src/                   # Rust MCP server (rmcp + axum + tokio)
 ├── tests/                 # Integration & manifest validation tests
 ├── Cargo.toml
+├── Cargo.lock
 ├── LICENSE
 └── README.md
 ```
@@ -212,13 +227,13 @@ orca-connector/
 
 Before submitting to the Marketplace:
 
-- [ ] Push this repository publicly to GitHub (`https://github.com/apoloss/orca-connector`).
-- [ ] Tag and push `v0.1.0` (`git tag v0.1.0 && git push origin v0.1.0`) so GitHub Actions builds and publishes release binaries and `SHA256SUMS`.
-- [ ] Update `sha256` values in `Formula/orca-mcp.rb` from the release `SHA256SUMS`.
-- [ ] Verify `.cursor-plugin/plugin.json` is valid JSON with unique lowercase kebab-case `name` (`"orca-connector"`).
-- [ ] Verify `assets/logo.svg` is committed and referenced by relative path (`"assets/logo.svg"`, no `..` or absolute paths).
-- [ ] Verify every `${VAR}` placeholder in `mcp.json` (`ORCA_MCP_URL`, `ORCA_MCP_TOKEN`) is declared under `variables.properties` in `.cursor-plugin/plugin.json`, with no hardcoded secrets.
-- [ ] Verify `skills/orca/SKILL.md` has valid YAML frontmatter (`name` and `description`).
+- [x] Push this repository publicly to GitHub (`https://github.com/apoloss/orca-connector`).
+- [x] Tag and push `v0.1.0` (`git tag v0.1.0 && git push origin v0.1.0`) so GitHub Actions builds and publishes release binaries and `SHA256SUMS`.
+- [x] Update `sha256` values in `Formula/orca-mcp.rb` from the release `SHA256SUMS`.
+- [x] Verify `.cursor-plugin/plugin.json` is valid JSON with unique lowercase kebab-case `name` (`"orca-connector"`).
+- [x] Verify `assets/logo.svg` is committed and referenced by relative path (`"assets/logo.svg"`, no `..` or absolute paths).
+- [x] Verify every `${VAR}` placeholder in `mcp.json` (`ORCA_MCP_URL`, `ORCA_MCP_TOKEN`) is declared under `variables.properties` in `.cursor-plugin/plugin.json`, with no hardcoded secrets.
+- [x] Verify `skills/orca/SKILL.md` has valid YAML frontmatter (`name` and `description`).
 - [ ] Verify all checks pass end-to-end: `cargo fmt --check`, `cargo clippy --all-targets -- -D warnings`, `cargo test`, and live `/health` + `/mcp` smoke tests.
 
 ### Submit to the Marketplace
