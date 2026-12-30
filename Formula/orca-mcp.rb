@@ -1,25 +1,25 @@
 class OrcaMcp < Formula
   desc "Open-source MCP server connecting Grok Bot with Orca (stablyai/orca)"
   homepage "https://github.com/apoloss/orca-connector"
-  version "0.1.0"
+  version "0.1.2"
   license "MIT"
 
   on_macos do
     on_arm do
       url "https://github.com/apoloss/orca-connector/releases/download/v#{version}/orca-mcp-v#{version}-aarch64-apple-darwin.tar.gz"
-      sha256 "99c5c7d378c49ab8d05081a88f0dc3428b54227a39ccb7764fbe24966263cae9"
+      sha256 "4ba2a13755e607c37c5260c8c16f5c1a6d980f5cf2da5f7f16a6f5c65bf57e79"
     end
 
     on_intel do
       url "https://github.com/apoloss/orca-connector/releases/download/v#{version}/orca-mcp-v#{version}-x86_64-apple-darwin.tar.gz"
-      sha256 "2ed537c5cdc002d1f1840c8e5eb90f34233dd655d2db61865ee68c733de0669e"
+      sha256 "56055cddf552967cf1de6c01634864d900ac7bb10a63bd7585f7aa09ce927fdf"
     end
   end
 
   on_linux do
     on_intel do
       url "https://github.com/apoloss/orca-connector/releases/download/v#{version}/orca-mcp-v#{version}-x86_64-unknown-linux-gnu.tar.gz"
-      sha256 "2d4cdb3f710b2e4a1eb257c63b25e12fb555e6ee855b8dd801925b05091df140"
+      sha256 "58996af2b3446928c4033a47593cd31d35381ce4e29c4255ea912ff7f78b05c7"
     end
   end
 

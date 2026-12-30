@@ -91,7 +91,7 @@ cargo install --locked --git https://github.com/apoloss/orca-connector
 
 ### Option C: Homebrew
 
-The formula in [`Formula/orca-mcp.rb`](Formula/orca-mcp.rb) pins the `v0.1.0` release checksums (macOS and Linux):
+The formula in [`Formula/orca-mcp.rb`](Formula/orca-mcp.rb) pins the `v0.1.2` release checksums (macOS and Linux):
 
 ```bash
 brew install --formula ./Formula/orca-mcp.rb
