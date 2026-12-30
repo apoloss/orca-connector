@@ -25,6 +25,8 @@ All runtime tools accept an optional `environment` parameter (discovered via `or
 
 - **Fail-closed Bearer auth in HTTP mode**: `orca-mcp` refuses to start in Streamable HTTP mode unless `ORCA_MCP_TOKEN` is set to a non-empty value. Every request to `/mcp` is verified against `Authorization: Bearer <token>` using constant-time comparison (`subtle::ConstantTimeEq`).
 - **No shell interpolation**: Orca CLI commands are always invoked directly via `tokio::process::Command` with explicit argument slices (never `sh -c`) and strict execution timeouts (`kill_on_drop`).
+- **Optional read-only mode**: start with `--read-only` (or `ORCA_READ_ONLY=true`) to expose only the inspection tools. `orca_create_worktree` and `orca_send_to_agent` are removed from the tool list and refused by the server, so a connected client cannot type into terminals, message agents, or create worktrees.
+- **Host header allowlist**: `--allowed-hosts` restricts the accepted `Host` header (loopback is always allowed). It is off by default so tunnels work without configuration; set it to your tunnel hostname whenever the server is reachable from the internet.
 - **No secret logging**: Tokens, `Authorization` headers, and prompt contents are never logged.
 
 ---
@@ -115,6 +117,7 @@ orca-mcp
 #   --port 8787      (PORT)
 #   --timeout-secs 30 (ORCA_TIMEOUT_SECS)
 #   --allowed-hosts orca-mcp.yourdomain.com (ORCA_ALLOWED_HOSTS)
+#   --read-only      (ORCA_READ_ONLY=true)   inspection tools only
 ```
 
 Verify locally:
@@ -158,6 +161,12 @@ cloudflared tunnel run --url http://127.0.0.1:8787 orca-mcp
 
 ```bash
 tailscale funnel 8787
+```
+
+When the server is reachable through a tunnel, restrict the `Host` header to the tunnel hostname, and add `--read-only` unless you need to send input to agents remotely:
+
+```bash
+orca-mcp --allowed-hosts orca-mcp.yourdomain.com --read-only
 ```
 
 Your public MCP endpoint will be:
@@ -235,6 +244,36 @@ Before submitting to the Marketplace:
 - [x] Verify every `${VAR}` placeholder in `mcp.json` (`ORCA_MCP_URL`, `ORCA_MCP_TOKEN`) is declared under `variables.properties` in `.cursor-plugin/plugin.json`, with no hardcoded secrets.
 - [x] Verify `skills/orca/SKILL.md` has valid YAML frontmatter (`name` and `description`).
 - [ ] Verify all checks pass end-to-end: `cargo fmt --check`, `cargo clippy --all-targets -- -D warnings`, `cargo test`, and live `/health` + `/mcp` smoke tests.
+
+### Quick Test for Reviewers
+
+No tunnel or Grok account is needed to exercise the server. With Orca running and its CLI enabled (see [Prerequisites](#1-prerequisites)):
+
+```bash
+export ORCA_MCP_TOKEN="$(openssl rand -hex 32)"
+orca-mcp --read-only &
+
+# 1. Health check, unauthenticated: {"status":"ok",...}
+curl -fsS http://127.0.0.1:8787/health
+
+# 2. No token: must print 401
+curl -s -o /dev/null -w '%{http_code}\n' http://127.0.0.1:8787/mcp
+
+# 3. Authenticated MCP initialize: returns the server info and an mcp-session-id header
+curl -i http://127.0.0.1:8787/mcp \
+  -H "Authorization: Bearer $ORCA_MCP_TOKEN" \
+  -H "Content-Type: application/json" \
+  -H "Accept: application/json, text/event-stream" \
+  -d '{"jsonrpc":"2.0","id":1,"method":"initialize","params":{"protocolVersion":"2025-03-26","capabilities":{},"clientInfo":{"name":"curl","version":"0.1.0"}}}'
+```
+
+For an interactive session, point [MCP Inspector](https://github.com/modelcontextprotocol/inspector) at the stdio transport and call `orca_status`:
+
+```bash
+npx @modelcontextprotocol/inspector orca-mcp --stdio --read-only
+```
+
+Drop `--read-only` to also test `orca_create_worktree` and `orca_send_to_agent`. To test inside Grok Bot, follow [section 3](#3-immediate-personal-use-in-grok-bot-without-publishing).
 
 ### Submit to the Marketplace
 

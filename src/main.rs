@@ -34,6 +34,10 @@ struct Args {
     /// Optional comma-separated list of allowed HTTP Host headers (for example, your tunnel hostname).
     #[arg(long, env = "ORCA_ALLOWED_HOSTS", value_delimiter = ',')]
     allowed_hosts: Vec<String>,
+
+    /// Expose only read tools: hide and refuse `orca_create_worktree` and `orca_send_to_agent`.
+    #[arg(long, env = "ORCA_READ_ONLY")]
+    read_only: bool,
 }
 
 #[tokio::main]
@@ -41,10 +45,12 @@ async fn main() -> ExitCode {
     let args = Args::parse();
     init_tracing(args.stdio);
 
-    let cli = OrcaCli::from_env(Duration::from_secs(args.timeout_secs.max(1)));
+    let cli = OrcaCli::from_env(Duration::from_secs(args.timeout_secs.max(1)))
+        .with_read_only(args.read_only);
     tracing::info!(
         binary = %cli.binary(),
         transport = if args.stdio { "stdio" } else { "streamable-http" },
+        read_only = args.read_only,
         "starting orca-mcp"
     );
 
@@ -78,6 +84,11 @@ async fn main() -> ExitCode {
             .map(|h| h.trim().to_string())
             .filter(|h| !h.is_empty())
             .collect();
+        if allowed_hosts.is_empty() {
+            tracing::warn!(
+                "no --allowed-hosts set: the Host header is not validated. Set it to your tunnel hostname when exposing orca-mcp publicly."
+            );
+        }
 
         let addr = SocketAddr::new(args.host, args.port);
         if let Err(err) = serve_http(addr, cli, token, allowed_hosts).await {
